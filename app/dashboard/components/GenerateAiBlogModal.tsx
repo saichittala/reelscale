@@ -238,44 +238,103 @@ export function GenerateAiBlogModal({
 
     abortControllerRef.current = new AbortController();
 
-    try {
-      showToast?.("Connected to AI Engine. Generating blog & photography...", "loading");
-
-      const res = await customFetch(API_ROUTES.AI_GENERATE, {
-        method: "POST",
-        signal: abortControllerRef.current?.signal,
-        headers: {
-          "Content-Type": "application/json",
+    const fallbackSequence: ConnectedAgentInfo[] = [
+      agentInfo,
+      ...[
+        {
+          provider: "gemini",
+          model: "gemini-3.5-flash-lite",
+          displayName: "Google Gemini Engine",
+          status: "connected",
+          speed: "Ultra-Fast (Flash Lite)",
         },
-        body: JSON.stringify({
-          title: targetTitle || undefined,
-          category: targetCategory || customCategory || "Video Production",
-          primary_keyword: targetKeyword || undefined,
-          topic_id: targetTopicId,
-          publish_directly: true,
-        }),
-      });
+        {
+          provider: "groq",
+          model: "openai/gpt-oss-120b",
+          displayName: "Groq LPU Engine",
+          status: "connected",
+          speed: "Ultra-Fast (LPU)",
+        },
+        {
+          provider: "openrouter",
+          model: "meta-llama/llama-3.3-70b-instruct",
+          displayName: "OpenRouter Multi-Provider",
+          status: "connected",
+          speed: "Standard",
+        },
+      ].filter((candidate) => candidate.provider !== agentInfo.provider),
+    ];
 
-      const json = await safeJsonResponse(res, "Failed to generate blog");
+    let lastError: any = null;
 
-      if (json.success && json.blog) {
-        setPublishedBlog(json.blog);
-        setValidationReport(json.validation || null);
-        const tokens = json.tokensUsed || estimatedTokens || 3850;
-        setFinalTokensUsed(tokens);
-        setFinalModelUsed(json.modelUsed || agentInfo.model);
-        onBlogPublished?.(json.blog, json.validation);
-        showToast?.(`Published directly to production: "${json.blog.title}"!`, "success");
-      } else {
-        throw new Error(json.message || "Failed to generate blog");
+    try {
+      for (let attempt = 0; attempt < fallbackSequence.length; attempt++) {
+        const currentAgent = fallbackSequence[attempt];
+        if (attempt > 0) {
+          setAgentInfo(currentAgent);
+          setElapsedSeconds(0);
+          showToast?.(
+            `Primary AI failed. Retrying with ${currentAgent.displayName} (${formatModelName(currentAgent.model)})...`,
+            "loading"
+          );
+        } else {
+          showToast?.("Connected to AI Engine. Generating blog & photography...", "loading");
+        }
+
+        try {
+          const res = await customFetch(API_ROUTES.AI_GENERATE, {
+            method: "POST",
+            signal: abortControllerRef.current?.signal,
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              title: targetTitle || undefined,
+              category: targetCategory || customCategory || "Video Production",
+              primary_keyword: targetKeyword || undefined,
+              topic_id: targetTopicId,
+              model: attempt > 0 ? currentAgent.model : undefined,
+              publish_directly: true,
+            }),
+          });
+
+          const json = await safeJsonResponse(res, "Failed to generate blog");
+
+          if (json.success && json.blog) {
+            const resolvedProvider = json.providerUsed || currentAgent.provider;
+            const resolvedModel = json.modelUsed || currentAgent.model;
+            setAgentInfo((prev) => ({
+              ...prev,
+              provider: resolvedProvider,
+              model: resolvedModel,
+              displayName: formatAgentName("", resolvedProvider),
+            }));
+            setPublishedBlog(json.blog);
+            setValidationReport(json.validation || null);
+            const tokens = json.tokensUsed || estimatedTokens || 3850;
+            setFinalTokensUsed(tokens);
+            setFinalModelUsed(resolvedModel);
+            onBlogPublished?.(json.blog, json.validation);
+            showToast?.(`Published directly to production: "${json.blog.title}"!`, "success");
+            return;
+          } else {
+            throw new Error(json.message || "Failed to generate blog");
+          }
+        } catch (err: any) {
+          if (err.name === "AbortError" || err.message?.includes("aborted")) {
+            console.log("Blog generation cancelled by user");
+            showToast?.("Generation cancelled");
+            return;
+          }
+          lastError = err;
+          console.warn(
+            `[Modal AI Failover] Attempt ${attempt + 1}/${fallbackSequence.length} (${currentAgent.displayName}) failed:`,
+            err?.message
+          );
+        }
       }
-    } catch (err: any) {
-      if (err.name === "AbortError" || err.message?.includes("aborted")) {
-        console.log("Blog generation cancelled by user");
-        showToast?.("Generation cancelled");
-        return;
-      }
-      const msg = err.message || "An unexpected error occurred during generation";
+
+      const msg = lastError?.message || "All AI engines failed during generation";
       setGenerationError(msg);
       showToast?.(msg, "error");
     } finally {
@@ -658,9 +717,19 @@ export function GenerateAiBlogModal({
 
             {/* Error banner */}
             {generationError && (
-              <div className={styles.errorBanner}>
-                <AlertCircle size={15} />
-                <span>{generationError}</span>
+              <div className={styles.errorBanner} style={{ justifyContent: "space-between", gap: "12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flex: 1 }}>
+                  <AlertCircle size={15} />
+                  <span>{generationError}</span>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleGenerateAndPublish}
+                  disabled={isGenerating}
+                >
+                  <span>Retry with Fallback AI</span>
+                </Button>
               </div>
             )}
 

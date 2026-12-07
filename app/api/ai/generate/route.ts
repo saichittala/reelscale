@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
     // 6. Dispatch Email Notification to reelscale7@gmail.com
     try {
       const { sendBlogPublishedEmail } = await import("../../../lib/notifications/email-service");
-      sendBlogPublishedEmail({
+      await sendBlogPublishedEmail({
         blog: syncedBlog,
         validation: result.validationReport,
         tokensUsed: result.tokensUsed,

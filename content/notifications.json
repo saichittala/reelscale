@@ -1,5 +1,93 @@
 [
   {
+    "id": "notif_1796641230739",
+    "timestamp": "2026-12-07T11:00:30.739Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "Boutique Law Firms & Corporate Legal Consultants in Jubilee Hills: B2B Short-Form Video Strategy",
+    "slug": "boutique-law-firms-corporate-legal-consultants-in-jubilee-hills-b2b-short-form-video-strategy",
+    "liveUrl": "https://reelscale.in/blog/boutique-law-firms-corporate-legal-consultants-in-jubilee-hills-b2b-short-form-video-strategy",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641215567",
+    "timestamp": "2026-12-07T11:00:15.567Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "Boutique Law Firms & Corporate Legal Consultants in Jubilee Hills: B2B Short-Form Video Strategy",
+    "slug": "boutique-law-firms-corporate-legal-consultants-jubilee-hills-b2b-short-form-video-strategy",
+    "liveUrl": "https://reelscale.in/blog/boutique-law-firms-corporate-legal-consultants-jubilee-hills-b2b-short-form-video-strategy",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641192767",
+    "timestamp": "2026-12-07T10:59:52.767Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "High-Performance Instagram Reels for Hyderabad Businesses - Batch #4",
+    "slug": "high-performance-instagram-reels-hyderabad-businesses-batch-4",
+    "liveUrl": "https://reelscale.in/blog/high-performance-instagram-reels-hyderabad-businesses-batch-4",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641150493",
+    "timestamp": "2026-12-07T10:59:10.493Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "High-Performance Instagram Reels for Hyderabad Businesses - Batch #3",
+    "slug": "high-performance-instagram-reels-hyderabad-businesses-batch-3",
+    "liveUrl": "https://reelscale.in/blog/high-performance-instagram-reels-hyderabad-businesses-batch-3",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641135584",
+    "timestamp": "2026-12-07T10:58:55.584Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "Luxury Car Dealerships & Pre-Owned Luxury Auto Showrooms in Jubilee Hills: Reels Frameworks for High-End Test Drives",
+    "slug": "luxury-car-dealerships-jubilee-hills-reels-frameworks",
+    "liveUrl": "https://reelscale.in/blog/luxury-car-dealerships-jubilee-hills-reels-frameworks",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641115575",
+    "timestamp": "2026-12-07T10:58:35.575Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "Luxury Car Dealerships & Pre-Owned Luxury Auto Showrooms in Jubilee Hills: Reels Frameworks for High-End Test Drives",
+    "slug": "luxury-car-dealerships-jubilee-hills-reels-frameworks",
+    "liveUrl": "https://reelscale.in/blog/luxury-car-dealerships-jubilee-hills-reels-frameworks",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641056300",
+    "timestamp": "2026-12-07T10:57:36.300Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "Luxury Interior Designers & Architects in Banjara Hills: Short-Form Video Frameworks for High-Ticket Client Acquisition",
+    "slug": "luxury-interior-designers-architects-banjara-hills-video-frameworks",
+    "liveUrl": "https://reelscale.in/blog/luxury-interior-designers-architects-banjara-hills-video-frameworks",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
+    "id": "notif_1796641015462",
+    "timestamp": "2026-12-07T10:56:55.462Z",
+    "channel": "outbox_queued",
+    "recipient": "reelscale7@gmail.com",
+    "title": "Short-Form Instagram Reels Production Strategy in Hyderabad - Edition 2",
+    "slug": "shortform-instagram-reels-production-strategy-hyderabad-edition-2",
+    "liveUrl": "https://reelscale.in/blog/shortform-instagram-reels-production-strategy-hyderabad-edition-2",
+    "status": "logged_in_dashboard",
+    "notice": "To receive directly in your Gmail inbox, add GMAIL_APP_PASSWORD or RESEND_API_KEY to .env.local"
+  },
+  {
     "id": "notif_1795689068309",
     "timestamp": "2026-11-26T10:31:08.309Z",
     "channel": "resend",

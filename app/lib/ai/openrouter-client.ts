@@ -147,11 +147,18 @@ export async function callOpenRouter(
 
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`OpenRouter HTTP ${response.status}: ${errorText}`);
+        const err = new Error(`OpenRouter HTTP ${response.status}: ${errorText}`);
+        if (response.status === 401 || response.status === 402 || response.status === 403) {
+          (err as any).noRetry = true;
+        }
+        throw err;
       }
 
       const json = await response.json();
       const content = json.choices?.[0]?.message?.content || "";
+      if (!content.trim()) {
+        throw new Error(`OpenRouter model ${model} returned empty content`);
+      }
       const usage = json.usage
         ? {
             prompt_tokens: json.usage.prompt_tokens || 0,
@@ -184,6 +191,9 @@ export async function callOpenRouter(
     } catch (err: any) {
       lastError = err;
       console.warn(`OpenRouter API attempt ${attempt}/${maxRetries} failed: ${err.message}`);
+      if (err?.noRetry) {
+        break;
+      }
       if (attempt < maxRetries) {
         await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
       }

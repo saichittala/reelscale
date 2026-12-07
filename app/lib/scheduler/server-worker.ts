@@ -1,4 +1,5 @@
 import { evaluateAndTriggerScheduler } from "./cron-scheduler";
+import { processNextJob } from "../queue/job-queue";
 
 let isStarted = false;
 
@@ -12,27 +13,22 @@ export function startAutonomousCronWorker() {
 
   console.log("[ReelScale Autonomous Engine] Server-side scheduler worker initialized.");
 
-  // Initial check after 5 seconds
-  setTimeout(async () => {
+  const runTick = async () => {
     try {
       const res = await evaluateAndTriggerScheduler();
       if (res.triggered) {
         console.log(`[ReelScale Autonomous Engine] Schedule triggered: ${res.message}`);
       }
+      // Always drain any pending or recovered jobs in the queue
+      await processNextJob();
     } catch (err: any) {
-      console.warn("[ReelScale Autonomous Engine] Initial schedule check warning:", err?.message);
+      console.warn("[ReelScale Autonomous Engine] Schedule tick warning:", err?.message);
     }
-  }, 5000);
+  };
+
+  // Initial check after 5 seconds
+  setTimeout(runTick, 5000);
 
   // Periodic check every 60 seconds
-  setInterval(async () => {
-    try {
-      const res = await evaluateAndTriggerScheduler();
-      if (res.triggered) {
-        console.log(`[ReelScale Autonomous Engine] Schedule triggered: ${res.message}`);
-      }
-    } catch (err: any) {
-      console.warn("[ReelScale Autonomous Engine] Periodic schedule check warning:", err?.message);
-    }
-  }, 60000);
+  setInterval(runTick, 60000);
 }

@@ -115,6 +115,9 @@ export async function sendBlogPublishedEmail(params: PublishEmailNotificationPar
           messageId: data.id,
         });
         return { success: true, messageId: data.id, channel: "resend" };
+      } else {
+        const errBody = await res.text().catch(() => "");
+        console.warn(`[Email Service] Resend HTTP ${res.status}: ${errBody.slice(0, 200)}`);
       }
     } catch (err: any) {
       console.warn("[Email Service] Resend dispatch notice:", err?.message);
@@ -125,11 +128,17 @@ export async function sendBlogPublishedEmail(params: PublishEmailNotificationPar
   const gmailPass =
     process.env.GMAIL_APP_PASSWORD ||
     process.env.SMTP_PASS ||
-    process.env.EMAIL_PASSWORD;
+    process.env.EMAIL_PASSWORD ||
+    readKeyFromLocalEnv("GMAIL_APP_PASSWORD") ||
+    readKeyFromLocalEnv("SMTP_PASS") ||
+    readKeyFromLocalEnv("EMAIL_PASSWORD");
   const gmailUser =
     process.env.GMAIL_USER ||
     process.env.SMTP_USER ||
     process.env.EMAIL_USER ||
+    readKeyFromLocalEnv("GMAIL_USER") ||
+    readKeyFromLocalEnv("SMTP_USER") ||
+    readKeyFromLocalEnv("EMAIL_USER") ||
     "reelscale7@gmail.com";
 
   if (gmailPass && gmailPass.trim()) {

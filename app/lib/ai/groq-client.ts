@@ -333,6 +333,7 @@ async function executeGroq(options: GroqCompletionOptions): Promise<{
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
   latencyMs: number;
   model: string;
+  provider?: string;
 }> {
   // Fast-failover if Groq is currently in rate-limit cooldown
   if (Date.now() < groqRateLimitedUntil) {
@@ -405,8 +406,8 @@ async function executeGroq(options: GroqCompletionOptions): Promise<{
       const content = response.choices[0]?.message?.content || "";
 
       // If reasoning model consumed tokens and left empty content, escalate to next model
-      if (!content && (response.choices[0]?.message as any)?.reasoning) {
-        console.warn(`[Groq Retry] Model "${model}" generated reasoning without body content. Trying next model...`);
+      if (!content.trim()) {
+        console.warn(`[Groq Retry] Model "${model}" produced empty content. Trying next model...`);
         lastError = new Error(`Groq model ${model} produced empty text content`);
         continue;
       }
@@ -434,9 +435,17 @@ async function executeGroq(options: GroqCompletionOptions): Promise<{
         }).catch(() => {});
       }
 
-      return { content, usage, latencyMs, model };
+      return { content, usage, latencyMs, model, provider: "groq" as const };
     } catch (err: any) {
       lastError = err;
+      const isAuthError =
+        err?.status === 401 ||
+        err?.status === 403 ||
+        /invalid.*api.*key|unauthorized/i.test(err?.message || "");
+      if (isAuthError) {
+        console.warn(`[Groq Auth Error] Invalid or unauthorized API key. Failing over immediately...`);
+        throw err;
+      }
       const isOtpLimit = /expected output tokens exceed/i.test(err?.message || "");
       if (!isOtpLimit && (err?.status === 429 || /rate_limit/i.test(err?.message || ""))) {
         groqRateLimitedUntil = Date.now() + 60 * 1000;
@@ -468,154 +477,99 @@ export async function callGroqWithRetry(options: GroqCompletionOptions): Promise
   };
   latencyMs: number;
   model: string;
+  provider?: string;
 }> {
-  // 1. Explicit OpenRouter routing
-  if (
-    options.model &&
-    (options.model.startsWith("meta-llama/") ||
-      options.model.startsWith("anthropic/") ||
-      options.model.startsWith("deepseek/") ||
-      options.model.startsWith("openrouter/"))
-  ) {
-    return await callOpenRouter(options);
-  }
+  type AiProvider = "gemini" | "groq" | "openrouter";
 
-  // 2. Explicit Gemini routing
-  if (options.model && options.model.startsWith("gemini-")) {
-    const geminiKey = await getEffectiveGeminiApiKey();
-    if (geminiKey) {
-      try {
-        return await callGemini({
-          ...options,
-          model: mapModelToGemini(options.model),
-        });
-      } catch (geminiErr: any) {
-        console.warn(`[Gemini Failed] ${geminiErr.message}. Falling back immediately to Groq LPU...`);
-        try {
-          return await executeGroq({
-            ...options,
-            model: undefined,
-          });
-        } catch (groqErr: any) {
-          console.warn(`[Groq Failover Failed] ${groqErr.message}. Escalating to OpenRouter...`);
-          const openrouterKey = await getEffectiveOpenRouterApiKey();
-          if (openrouterKey) {
-            return await callOpenRouter({
-              ...options,
-              model: mapModelToOpenRouter(options.model),
-            });
-          }
-        }
-      }
-    }
-  }
-
-  // Determine active provider configured in settings
   const activeProvider = await getActiveAiProvider();
+  const isExplicitOpenRouter = Boolean(
+    options.model &&
+      (options.model.startsWith("meta-llama/") ||
+        options.model.startsWith("anthropic/") ||
+        options.model.startsWith("deepseek/") ||
+        options.model.startsWith("openrouter/"))
+  );
+  const isExplicitGemini = Boolean(options.model && options.model.startsWith("gemini-"));
 
-  // Tier 1: Gemini Primary -> Tier 2: Groq Backup -> Tier 3: OpenRouter Tertiary
-  if (activeProvider === "gemini") {
-    const geminiKey = await getEffectiveGeminiApiKey();
-    if (geminiKey) {
-      try {
-        return await callGemini({
-          ...options,
-          model: mapModelToGemini(options.model),
-        });
-      } catch (geminiErr: any) {
-        console.warn(`[Gemini Primary Failed] ${geminiErr.message}. Escalating immediately to Groq LPU backup...`);
-      }
-    }
+  let providerOrder: AiProvider[];
+  if (isExplicitOpenRouter) {
+    providerOrder = ["openrouter", "gemini", "groq"];
+  } else if (isExplicitGemini) {
+    providerOrder = ["gemini", "groq", "openrouter"];
+  } else if (activeProvider === "gemini") {
+    providerOrder = ["gemini", "groq", "openrouter"];
+  } else if (activeProvider === "openrouter") {
+    providerOrder = ["openrouter", "gemini", "groq"];
+  } else {
+    providerOrder = ["groq", "gemini", "openrouter"];
+  }
+
+  const errors: string[] = [];
+
+  for (let i = 0; i < providerOrder.length; i++) {
+    const provider = providerOrder[i];
+    const nextProvider = providerOrder[i + 1];
 
     try {
-      return await executeGroq({
-        ...options,
-        model: options.model && !options.model.startsWith("gemini-") ? options.model : undefined,
-      });
-    } catch (groqErr: any) {
-      console.warn(`[Groq Backup Failed] ${groqErr.message}. Escalating to OpenRouter tertiary backup...`);
-    }
+      let result: {
+        content: string;
+        usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+        latencyMs: number;
+        model: string;
+        provider?: string;
+      };
 
-    const openrouterKey = await getEffectiveOpenRouterApiKey();
-    if (openrouterKey) {
-      return await callOpenRouter({
-        ...options,
-        model: mapModelToOpenRouter(options.model),
-      });
-    }
-
-    throw new Error("All AI providers (Gemini primary, Groq backup, OpenRouter tertiary) failed.");
-  }
-
-  // Tier 1: OpenRouter Primary -> Tier 2: Gemini Backup -> Tier 3: Groq Tertiary
-  if (activeProvider === "openrouter") {
-    const openrouterKey = await getEffectiveOpenRouterApiKey();
-    if (openrouterKey) {
-      try {
-        return await callOpenRouter({
+      if (provider === "gemini") {
+        const geminiKey = await getEffectiveGeminiApiKey();
+        if (!geminiKey) {
+          throw new Error("GEMINI_API_KEY is not configured");
+        }
+        result = await callGemini({
+          ...options,
+          model: mapModelToGemini(options.model),
+        });
+      } else if (provider === "openrouter") {
+        const openrouterKey = await getEffectiveOpenRouterApiKey();
+        if (!openrouterKey) {
+          throw new Error("OPENROUTER_API_KEY is not configured");
+        }
+        result = await callOpenRouter({
           ...options,
           model: mapModelToOpenRouter(options.model),
         });
-      } catch (orErr: any) {
-        console.warn(`[OpenRouter Primary Failed] ${orErr.message}. Escalating to Gemini backup...`);
-      }
-    }
-
-    const geminiKey = await getEffectiveGeminiApiKey();
-    if (geminiKey) {
-      try {
-        return await callGemini({
+      } else {
+        result = await executeGroq({
           ...options,
-          model: mapModelToGemini(options.model),
+          model:
+            options.model &&
+            !options.model.startsWith("gemini-") &&
+            !options.model.startsWith("meta-llama/") &&
+            !options.model.startsWith("anthropic/") &&
+            !options.model.startsWith("deepseek/") &&
+            !options.model.startsWith("openrouter/")
+              ? options.model
+              : undefined,
         });
-      } catch (geminiErr: any) {
-        console.warn(`[Gemini Backup Failed] ${geminiErr.message}. Escalating to Groq tertiary...`);
+      }
+
+      if (!result.content || !result.content.trim()) {
+        throw new Error(`${provider} returned empty response content`);
+      }
+
+      return {
+        ...result,
+        provider: result.provider || provider,
+      };
+    } catch (err: any) {
+      const reason = err?.message?.slice(0, 140) || "Unknown error";
+      errors.push(`${provider}: ${reason}`);
+      if (nextProvider) {
+        console.warn(`[AI Failover] ${provider} failed (${reason}). Retrying immediately with ${nextProvider}...`);
       }
     }
-
-    try {
-      return await executeGroq(options);
-    } catch (groqErr: any) {
-      console.warn(`[Groq Tertiary Failed] ${groqErr.message}. All providers exhausted.`);
-    }
-
-    throw new Error("All AI providers (OpenRouter primary, Gemini backup, Groq tertiary) failed.");
   }
 
-  // Default flow: Tier 1: Groq Primary -> Tier 2: Gemini Backup -> Tier 3: OpenRouter Tertiary
-  try {
-    return await executeGroq(options);
-  } catch (groqErr: any) {
-    console.warn(
-      `[AI Failover Groq -> Gemini] Groq primary failed (${groqErr.message}). Escalating immediately to Gemini backup...`
-    );
-  }
-
-  // BACKUP TIER 2: Google Gemini
-  const geminiKey = await getEffectiveGeminiApiKey();
-  if (geminiKey) {
-    try {
-      return await callGemini({
-        ...options,
-        model: mapModelToGemini(options.model),
-      });
-    } catch (geminiErr: any) {
-      console.warn(
-        `[AI Failover Gemini -> OpenRouter] Gemini backup failed (${geminiErr.message}). Escalating immediately to OpenRouter tertiary...`
-      );
-    }
-  }
-
-  // TERTIARY TIER 3: OpenRouter Multi-Provider
-  const openrouterKey = await getEffectiveOpenRouterApiKey();
-  if (openrouterKey) {
-    return await callOpenRouter({
-      ...options,
-      model: mapModelToOpenRouter(options.model),
-    });
-  }
-
-  throw new Error("All AI providers (Groq primary, Gemini backup, OpenRouter tertiary) exhausted or unavailable.");
+  throw new Error(`All AI providers exhausted (${errors.join(" | ")})`);
 }
 
 async function logProviderUsage(record: {

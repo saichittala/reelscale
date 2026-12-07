@@ -428,7 +428,7 @@ export async function publishNextDailyBlog(): Promise<{
   // 6. Dispatch Email Notification to reelscale7@gmail.com
   try {
     const { sendBlogPublishedEmail } = await import("../notifications/email-service");
-    sendBlogPublishedEmail({
+    await sendBlogPublishedEmail({
       blog: syncedBlog,
       recipientEmail: "reelscale7@gmail.com",
     }).catch((e) => console.warn("[Scheduled Email Notice]", e?.message));

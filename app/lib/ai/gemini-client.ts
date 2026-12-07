@@ -181,6 +181,13 @@ export async function callGemini(
 
       if (!response.ok) {
         const errorText = await response.text();
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          /API_KEY_INVALID|invalid api key/i.test(errorText)
+        ) {
+          throw new Error(`Gemini Auth Error (${response.status}): ${errorText.slice(0, 120)}`);
+        }
         const isQuotaOrDemand =
           response.status === 429 ||
           response.status === 503 ||
@@ -203,6 +210,9 @@ export async function callGemini(
 
       const json = await response.json();
       const content = json.choices?.[0]?.message?.content || "";
+      if (!content.trim()) {
+        throw new Error(`Gemini model ${model} returned empty content`);
+      }
       const usage = json.usage
         ? {
             prompt_tokens: json.usage.prompt_tokens || 0,
@@ -234,7 +244,11 @@ export async function callGemini(
       };
     } catch (err: any) {
       lastError = err;
-      if (err.message?.includes("Quota Exhausted") || err.message?.includes("RESOURCE_EXHAUSTED")) {
+      if (
+        err.message?.includes("Quota Exhausted") ||
+        err.message?.includes("RESOURCE_EXHAUSTED") ||
+        err.message?.includes("Gemini Auth Error")
+      ) {
         throw err;
       }
       console.warn(`[Gemini Attempt] "${model}" failed: ${err.message}`);

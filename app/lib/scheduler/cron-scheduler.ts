@@ -482,10 +482,22 @@ export async function evaluateAndTriggerScheduler(): Promise<{
     };
   }
 
-  // Prevent duplicate run on the same day
+  // Prevent duplicate run on the same day (compare in the schedule's timezone)
   if (schedule.last_run_at) {
-    const lastRunDateStr = new Date(schedule.last_run_at).toISOString().split("T")[0];
+    let lastRunDateStr = "";
+    try {
+      lastRunDateStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: schedule.timezone || "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(schedule.last_run_at));
+    } catch {
+      lastRunDateStr = new Date(schedule.last_run_at).toISOString().split("T")[0];
+    }
     if (lastRunDateStr === todayStr) {
+      // Even if today's batch is already scheduled, ensure any remaining queued jobs keep processing
+      processNextJob().catch(() => {});
       return { triggered: false, message: `Batch for today (${todayStr}) has already been scheduled` };
     }
   }

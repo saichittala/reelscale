@@ -2,8 +2,11 @@ import { getDb } from "../db";
 import { executeMultiStageBlogGeneration } from "../ai/ai-pipeline";
 import { syncBlogToSanity } from "../../sanity/blog-sync";
 import { saveAiJobToSanity, getAiJobsFromSanity } from "../../sanity/ai-sync";
+import { redisInvalidatePattern } from "../redis";
 import { Blog } from "../../dashboard/types";
 import { slugify } from "../blog-utils";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 
 export interface GenerationJobRow {
   id: string;
@@ -208,6 +211,19 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
     } catch {}
   }
 
+  // Recover any stale jobs stuck in 'processing' for > 10 minutes (e.g. after server restart)
+  try {
+    await sql.query(
+      `UPDATE ai_generation_jobs
+       SET status = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END,
+           stage = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'error' END,
+           error_message = COALESCE(error_message, 'Recovered from interrupted processing state'),
+           updated_at = NOW()
+       WHERE status = 'processing'
+         AND (started_at IS NULL OR started_at < NOW() - INTERVAL '10 minutes');`
+    );
+  } catch {}
+
   // Find next queued job scheduled for now or earlier
   const queuedRows = await sql.query(
     `SELECT * FROM ai_generation_jobs
@@ -236,13 +252,39 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
   }
 
   const startTime = Date.now();
+  let shouldDrainNext = false;
   try {
     await logExecutionHistory(job.id, "job_started", "processing", `Starting generation for "${job.title}"`);
+
+    let autoPublish = true;
+    let configuredModel: string | undefined = undefined;
+    try {
+      const { getAiSettingsFromSanity } = await import("../../sanity/ai-sync");
+      const sanitySettings = await getAiSettingsFromSanity();
+      if (sanitySettings) {
+        autoPublish = Boolean(sanitySettings.auto_publish ?? true);
+        configuredModel = sanitySettings.model || undefined;
+      } else {
+        const settings = await sql.query("SELECT auto_publish, model FROM ai_automation_settings LIMIT 1;");
+        if (settings.length > 0) {
+          autoPublish = Boolean(settings[0]?.auto_publish ?? true);
+          configuredModel = settings[0]?.model || undefined;
+        }
+      }
+    } catch {
+      try {
+        const settings = await sql.query("SELECT auto_publish FROM ai_automation_settings LIMIT 1;");
+        if (settings.length > 0) {
+          autoPublish = Boolean(settings[0]?.auto_publish ?? true);
+        }
+      } catch {}
+    }
 
     const result = await executeMultiStageBlogGeneration(
       {
         topicTitle: job.title,
         category: job.category,
+        model: configuredModel,
       },
       async (stage, msg) => {
         await sql.query(
@@ -255,23 +297,44 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
 
     const execTimeMs = Date.now() - startTime;
 
-    // Check automation settings to see if auto-publish is active
-    const settings = await sql.query("SELECT auto_publish FROM ai_automation_settings LIMIT 1;");
-    const autoPublish = Boolean(settings[0]?.auto_publish);
-
     const blogToSave: Blog = {
       ...result.blog,
-      status: autoPublish && result.validationReport.status === "passed" ? "Published" : "Draft",
+      status: autoPublish ? "Published" : "Draft",
     };
 
     // Sync generated article to Sanity
+    let syncedBlog = blogToSave;
     let sanityDocId: string | null = null;
     try {
-      const synced = await syncBlogToSanity(blogToSave);
-      sanityDocId = synced.id ? String(synced.id) : null;
+      syncedBlog = await syncBlogToSanity(blogToSave);
+      if (!syncedBlog.featuredImage && blogToSave.featuredImage) {
+        syncedBlog.featuredImage = blogToSave.featuredImage;
+      }
+      if (!syncedBlog.ogImage && (blogToSave.ogImage || blogToSave.featuredImage)) {
+        syncedBlog.ogImage = blogToSave.ogImage || blogToSave.featuredImage;
+      }
+      sanityDocId = syncedBlog.id ? String(syncedBlog.id) : null;
     } catch (sanityErr: any) {
       console.warn("Failed to sync generated blog to Sanity, saved locally in PostgreSQL:", sanityErr.message);
     }
+
+    // Update local content/blogs.json cache
+    try {
+      const dbPath = join(process.cwd(), "content", "blogs.json");
+      let blogs: Blog[] = [];
+      if (existsSync(dbPath)) {
+        blogs = JSON.parse(readFileSync(dbPath, "utf8") || "[]");
+      }
+      const filtered = blogs.filter((b) => b.slug !== syncedBlog.slug && b.id !== syncedBlog.id);
+      filtered.unshift(syncedBlog);
+      writeFileSync(dbPath, JSON.stringify(filtered, null, 2), "utf8");
+    } catch {}
+
+    // Invalidate Redis cache
+    try {
+      await redisInvalidatePattern("sanity:*");
+      await redisInvalidatePattern("sanity:blogs:*");
+    } catch {}
 
     // Mark job as completed
     const completedJobRows = await sql.query(
@@ -288,7 +351,7 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
        WHERE id = $6
        RETURNING *;`,
       [
-        JSON.stringify(blogToSave),
+        JSON.stringify(syncedBlog),
         sanityDocId,
         JSON.stringify(result.validationReport),
         result.tokensUsed,
@@ -297,13 +360,30 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
       ]
     );
 
-    // If associated with a topic, mark topic as published or generating
+    // If associated with a topic, mark topic as published safely
     if (job.topic_id) {
-      await sql.query(
-        `UPDATE seo_topics SET status = 'published', updated_at = NOW() WHERE id = $1;`,
-        [job.topic_id]
-      );
+      const numericTopicId = Number(job.topic_id);
+      if (!Number.isNaN(numericTopicId) && Number.isFinite(numericTopicId)) {
+        await sql.query(
+          `UPDATE seo_topics SET status = 'published', updated_at = NOW() WHERE id = $1;`,
+          [numericTopicId]
+        ).catch(() => {});
+      }
     }
+
+    // Dispatch Email Notification
+    try {
+      const { sendBlogPublishedEmail } = await import("../notifications/email-service");
+      await sendBlogPublishedEmail({
+        blog: syncedBlog,
+        validation: result.validationReport,
+        tokensUsed: result.tokensUsed,
+        providerUsed: result.providerUsed,
+        modelUsed: result.modelUsed,
+        executionTimeMs: execTimeMs,
+        recipientEmail: "reelscale7@gmail.com",
+      }).catch((emailErr) => console.warn("[Email Notification Notice]", emailErr?.message));
+    } catch {}
 
     // Update batch counter
     if (job.batch_id) {
@@ -323,6 +403,7 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
       `Successfully generated article (${result.validationReport.wordCount} words, SEO score: ${result.validationReport.overallScore}/100)`
     );
 
+    shouldDrainNext = true;
     return completedJobRows[0] as GenerationJobRow;
   } catch (err: any) {
     const execTimeMs = Date.now() - startTime;
@@ -355,9 +436,15 @@ export async function processNextJob(options?: { force?: boolean }): Promise<Gen
       `Generation failed: ${err.message}. ${isRetryable ? `Will retry (attempt ${job.attempts}/${job.max_attempts})` : "Max attempts reached."}`
     );
 
+    shouldDrainNext = true;
     return null;
   } finally {
     isWorkerRunning = false;
+    if (shouldDrainNext) {
+      setTimeout(() => {
+        processNextJob(options).catch(() => {});
+      }, 1000);
+    }
   }
 }
 

@@ -1,10 +1,8 @@
 {
   "schedule_type": "daily",
   "blogs_per_active_day": 2,
-  "blogs_per_execution": 10,
-  "max_generation_qty": 2,
-  "generation_time": "09:30",
-  "timezone": "Asia/Kolkata",
+  "max_generation_qty": 50,
+  "generation_time": "16:33",
   "active_weekdays": [
     "monday",
     "tuesday",
@@ -14,18 +12,16 @@
   ],
   "interval_days": 2,
   "weekly_quantities": {
-    "friday": 1,
-    "monday": 1,
+    "friday": 10,
+    "monday": 10,
     "saturday": 0,
     "sunday": 0,
-    "thursday": 1,
-    "tuesday": 1,
-    "wednesday": 1
+    "thursday": 10,
+    "tuesday": 10,
+    "wednesday": 10
   },
-  "custom_dates": [],
   "is_active": true,
-  "skip_missed_runs": true,
-  "last_run_at": "2026-11-26T04:02:39.705Z",
+  "last_run_at": "2026-12-07T10:44:31.659Z",
   "next_run_at": null,
-  "updated_at": "2026-11-26T04:02:40.195Z"
+  "updated_at": "2026-12-07T11:01:59.545Z"
 }

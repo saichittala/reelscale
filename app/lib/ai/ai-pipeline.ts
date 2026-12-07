@@ -139,31 +139,6 @@ CRITICAL BACKLINK REQUIREMENT: Every blog must contain 5 to 6 contextual backlin
   // ─── STAGE 5: SEO Metadata & FAQs Generation ───
   onProgress?.("stage_5", "Stage 5/8: Generating targeted SEO metadata, slugs, and structured FAQs...");
   const metaTemplate = await getPromptTemplateById("seo_strategy");
-  const metaRes = await callGroqWithRetry({
-    messages: [
-      {
-        role: "system",
-        content: `You are an SEO Metadata Architect. Extract or generate:
-- metaTitle (50-60 chars)
-- metaDescription (130-160 chars)
-- proposedSlug (clean lowercase hyphenated)
-- tags (5-8 relevant tags)
-- faq (Array of 3-4 Q&As answering high-intent user questions)
-Respond ONLY in valid JSON format.`,
-      },
-      {
-        role: "user",
-        content: `Article Title: ${rawTitle}\nPrimary Keyword: ${primaryKw}\nArticle Content Sample:\n${articleMarkdown.slice(0, 2000)}`,
-      },
-    ],
-    temperature: 0.3,
-    max_tokens: 1000,
-    stage: "stage_5_metadata",
-    model: input.model,
-    response_format: { type: "json_object" },
-  });
-  totalTokens += metaRes.usage?.total_tokens || 0;
-
   let metaTitle = rawTitle;
   let metaDescription = `Discover how ${rawTitle} helps businesses in Hyderabad scale their social reach with ReelScale's 10-minute on-location production.`;
   let generatedSlug = slugify(rawTitle);
@@ -171,14 +146,39 @@ Respond ONLY in valid JSON format.`,
   let faqs: FAQ[] = [];
 
   try {
+    const metaRes = await callGroqWithRetry({
+      messages: [
+        {
+          role: "system",
+          content: `You are an SEO Metadata Architect. Extract or generate:
+- metaTitle (50-60 chars)
+- metaDescription (130-160 chars)
+- proposedSlug (clean lowercase hyphenated)
+- tags (5-8 relevant tags)
+- faq (Array of 3-4 Q&As answering high-intent user questions)
+Respond ONLY in valid JSON format.`,
+        },
+        {
+          role: "user",
+          content: `Article Title: ${rawTitle}\nPrimary Keyword: ${primaryKw}\nArticle Content Sample:\n${articleMarkdown.slice(0, 2000)}`,
+        },
+      ],
+      temperature: 0.3,
+      max_tokens: 1000,
+      stage: "stage_5_metadata",
+      model: input.model,
+      response_format: { type: "json_object" },
+    });
+    totalTokens += metaRes.usage?.total_tokens || 0;
+
     const parsedMeta = JSON.parse(metaRes.content);
     if (parsedMeta.metaTitle) metaTitle = parsedMeta.metaTitle;
     if (parsedMeta.metaDescription) metaDescription = parsedMeta.metaDescription;
     if (parsedMeta.proposedSlug) generatedSlug = slugify(parsedMeta.proposedSlug);
     if (Array.isArray(parsedMeta.tags) && parsedMeta.tags.length > 0) tags = parsedMeta.tags;
     if (Array.isArray(parsedMeta.faq)) faqs = parsedMeta.faq;
-  } catch (e) {
-    console.warn("Error parsing metadata JSON:", e);
+  } catch (e: any) {
+    console.warn("Metadata generation fallback notice:", e?.message || e);
   }
 
   // Ensure default FAQs if empty
