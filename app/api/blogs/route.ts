@@ -48,8 +48,10 @@ export async function GET() {
     }
 
     // 1. Fetch directly from Sanity (both Published and Drafts so dashboard can manage both)
-    const sanityQuery = `*[_type == "post"] | order(publishedDate desc, updatedDate desc, _updatedAt desc, _createdAt desc) {
+    const sanityQuery = `*[_type == "post"] | order(publishedDate desc, _updatedAt desc, _createdAt desc) {
       _id,
+      _createdAt,
+      _updatedAt,
       title,
       slug,
       description,
@@ -167,6 +169,8 @@ export async function POST(request: NextRequest) {
           featuredImage: data.featuredImage || "",
           publishedDate: data.publishedDate || today,
           updatedDate: today,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
           status: data.status || "Draft",
           content: data.content || "",
           metaTitle: data.metaTitle || title,
@@ -236,6 +240,8 @@ export async function POST(request: NextRequest) {
           featuredImage: data.featuredImage !== undefined ? data.featuredImage : localBlogs[idx]?.featuredImage || "",
           publishedDate: data.publishedDate !== undefined ? data.publishedDate : localBlogs[idx]?.publishedDate || today,
           updatedDate: today,
+          createdAt: localBlogs[idx]?.createdAt,
+          updatedAt: new Date().toISOString(),
           status: data.status !== undefined ? data.status : localBlogs[idx]?.status || "Draft",
           content: data.content !== undefined ? data.content : localBlogs[idx]?.content || "",
           metaTitle: data.metaTitle !== undefined ? data.metaTitle : localBlogs[idx]?.metaTitle || "",

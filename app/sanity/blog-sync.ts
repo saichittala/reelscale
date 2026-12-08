@@ -200,6 +200,8 @@ export function sanityDocToBlog(doc: any): Blog {
     featuredImage: imageUrl,
     publishedDate: doc.publishedDate || '',
     updatedDate: doc.updatedDate || doc.publishedDate || '',
+    createdAt: doc._createdAt || doc.createdAt || '',
+    updatedAt: doc._updatedAt || doc.updatedAt || '',
     status: doc.status || 'Published',
     content: contentMarkdown,
     metaTitle: doc.metaTitle || doc.title || '',
@@ -333,6 +335,8 @@ export async function syncBlogToSanity(blog: Blog): Promise<Blog> {
     featuredImage: imageAsset ? imageAsset.url : (rawImage || blog.featuredImage),
     ogImage: imageAsset ? imageAsset.url : (blog.ogImage || rawImage || blog.featuredImage),
     updatedDate: today,
+    createdAt: (saved as any)._createdAt || blog.createdAt || new Date().toISOString(),
+    updatedAt: (saved as any)._updatedAt || new Date().toISOString(),
   }
 }
 

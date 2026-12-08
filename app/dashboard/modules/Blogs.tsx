@@ -34,6 +34,26 @@ interface BlogsProps {
   onCategoryFilterChange?: (val: string) => void;
 }
 
+function renderDateTimeCell(dateStr?: string, isoStr?: string) {
+  const dateVal = dateStr || (isoStr ? isoStr.split("T")[0] : "");
+  if (!dateVal) return "—";
+  const timeSource = isoStr || (dateStr && dateStr.includes("T") ? dateStr : "");
+  const parsedTime = timeSource ? new Date(timeSource) : null;
+  const timeLabel =
+    parsedTime && !Number.isNaN(parsedTime.getTime())
+      ? parsedTime.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : null;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+      <span>{dateVal}</span>
+      {timeLabel && (
+        <span style={{ fontSize: "11px", color: "var(--muted)" }}>{timeLabel}</span>
+      )}
+    </div>
+  );
+}
+
 export function Blogs({
   blogs,
   isLoading,
@@ -115,15 +135,15 @@ export function Blogs({
     }
 
     if (blogSortKey === "updated") {
-      const valA = a.updatedDate || a.publishedDate || "";
-      const valB = b.updatedDate || b.publishedDate || "";
+      const valA = a.updatedAt || a.updatedDate || a.publishedDate || "";
+      const valB = b.updatedAt || b.updatedDate || b.publishedDate || "";
       if (valA !== valB) {
         return valA.localeCompare(valB) * blogSortDir;
       }
       return 0;
     }
 
-    // Default: Sort by publishedDate descending, with updatedDate tie-breaker
+    // Default: Sort by publishedDate descending, with createdAt / updatedAt tie-breaker
     // Ensures the most recently published or updated blog appears at the very top!
     const dateA = a.publishedDate || a.updatedDate || "";
     const dateB = b.publishedDate || b.updatedDate || "";
@@ -131,8 +151,8 @@ export function Blogs({
       return dateA.localeCompare(dateB) * blogSortDir;
     }
 
-    const upA = a.updatedDate || "";
-    const upB = b.updatedDate || "";
+    const upA = a.createdAt || a.updatedAt || a.updatedDate || "";
+    const upB = b.createdAt || b.updatedAt || b.updatedDate || "";
     if (upA !== upB) {
       return upA.localeCompare(upB) * blogSortDir;
     }
@@ -394,10 +414,10 @@ export function Blogs({
                       </span>
                     </td>
                     <td className="td-date">
-                      {b.publishedDate || "—"}
+                      {renderDateTimeCell(b.publishedDate, b.createdAt)}
                     </td>
                     <td className="td-date">
-                      {b.updatedDate || "—"}
+                      {renderDateTimeCell(b.updatedDate, b.updatedAt)}
                     </td>
                     <td className="th-actions" onClick={(e) => e.stopPropagation()}>
                       <div className="action-btns">

@@ -873,12 +873,49 @@ export function AiBlogSettings({
               </div>
 
               <div className="df-g8 fd-c">
-                <label className="ai-field-label">Daily Generation Time</label>
-                <Input
-                  type="time"
-                  value={generationTime}
-                  onChange={(e) => setGenerationTime(e.target.value)}
-                />
+                <label className="ai-field-label">Daily Generation Time (IST)</label>
+                {(() => {
+                  const [rawH, rawM] = (generationTime || "09:00").split(":");
+                  const h24 = Number.isFinite(Number(rawH)) ? Number(rawH) : 9;
+                  const mm = String(Number.isFinite(Number(rawM)) ? Number(rawM) : 0).padStart(2, "0");
+                  const period = h24 >= 12 ? "PM" : "AM";
+                  const h12 = String(h24 % 12 === 0 ? 12 : h24 % 12).padStart(2, "0");
+
+                  const updateTime = (nextH12: string, nextMM: string, nextPeriod: string) => {
+                    let next24 = Number(nextH12) % 12;
+                    if (nextPeriod === "PM") next24 += 12;
+                    setGenerationTime(`${String(next24).padStart(2, "0")}:${nextMM}`);
+                  };
+
+                  return (
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                      <CustomSelect
+                        value={h12}
+                        onChange={(val) => updateTime(val, mm, period)}
+                        options={Array.from({ length: 12 }, (_, idx) => {
+                          const v = String(idx + 1).padStart(2, "0");
+                          return { value: v, label: v };
+                        })}
+                      />
+                      <CustomSelect
+                        value={mm}
+                        onChange={(val) => updateTime(h12, val, period)}
+                        options={Array.from({ length: 60 }, (_, idx) => {
+                          const v = String(idx).padStart(2, "0");
+                          return { value: v, label: v };
+                        })}
+                      />
+                      <CustomSelect
+                        value={period}
+                        onChange={(val) => updateTime(h12, mm, val)}
+                        options={[
+                          { value: "AM", label: "AM" },
+                          { value: "PM", label: "PM" },
+                        ]}
+                      />
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="df-g8 fd-c">

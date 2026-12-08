@@ -53,6 +53,8 @@ export interface Blog {
   altText?: string;
   publishedDate: string;
   updatedDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
   status: "Draft" | "Published" | string;
   content: string;
   metaTitle?: string;
