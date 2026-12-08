@@ -11,6 +11,7 @@ import { getDb } from "../../../lib/db";
 import { saveAiSettingsToSanity } from "../../../sanity/ai-sync";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -19,7 +20,12 @@ export async function GET(request: NextRequest) {
   // Allow autonomous cron triggers (Vercel Cron, external pingers, or server workers)
   if (actionParam === "evaluate-schedule" || actionParam === "evaluate") {
     try {
-      const result = await evaluateAndTriggerScheduler();
+      const isVercelCron = Boolean(request.headers.get("x-vercel-cron"));
+      const isServerless = Boolean(process.env.VERCEL || isVercelCron);
+      const result = await evaluateAndTriggerScheduler({
+        isVercelCron,
+        awaitExecution: isServerless,
+      });
       return NextResponse.json({ success: true, result });
     } catch (err: any) {
       return NextResponse.json(

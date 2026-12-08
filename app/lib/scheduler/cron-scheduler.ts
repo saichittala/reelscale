@@ -391,7 +391,10 @@ export function calculate30DayPreview(
 /**
  * Triggers scheduled evaluation and execution if current time matches scheduled window
  */
-export async function evaluateAndTriggerScheduler(): Promise<{
+export async function evaluateAndTriggerScheduler(options?: {
+  isVercelCron?: boolean;
+  awaitExecution?: boolean;
+}): Promise<{
   triggered: boolean;
   message: string;
   batchId?: string;
@@ -474,8 +477,9 @@ export async function evaluateAndTriggerScheduler(): Promise<{
   }
 
   // Check if current time has reached or passed scheduled generation_time
+  // On Vercel Hobby plan, cron only fires once daily (04:00 UTC), so execute today's active batch when triggered by Vercel Cron
   const targetTime = schedule.generation_time || "09:00";
-  if (currentHoursMinutes < targetTime) {
+  if (!options?.isVercelCron && currentHoursMinutes < targetTime) {
     return {
       triggered: false,
       message: `Scheduled time (${targetTime}) for today has not arrived yet. Current time is ${currentHoursMinutes} (${schedule.timezone || "Asia/Kolkata"}).`,
@@ -497,7 +501,11 @@ export async function evaluateAndTriggerScheduler(): Promise<{
     }
     if (lastRunDateStr === todayStr) {
       // Even if today's batch is already scheduled, ensure any remaining queued jobs keep processing
-      processNextJob().catch(() => {});
+      if (options?.awaitExecution) {
+        await processNextJob().catch(() => {});
+      } else {
+        processNextJob().catch(() => {});
+      }
       return { triggered: false, message: `Batch for today (${todayStr}) has already been scheduled` };
     }
   }
@@ -584,8 +592,12 @@ export async function evaluateAndTriggerScheduler(): Promise<{
     console.warn("Notice updating Sanity schedule last_run_at:", sanityErr?.message);
   }
 
-  // Trigger processing of the first job asynchronously
-  processNextJob().catch(() => { });
+  // Trigger processing of the first job (await in serverless cron so execution isn't frozen on return)
+  if (options?.awaitExecution) {
+    await processNextJob().catch(() => {});
+  } else {
+    processNextJob().catch(() => {});
+  }
 
   return {
     triggered: true,

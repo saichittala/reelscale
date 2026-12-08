@@ -1,0 +1,22 @@
+name: AI Blog Automation Cron
+
+on:
+  schedule:
+    # Runs every 15 minutes in the cloud even when nobody opens the website
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  evaluate-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger AI Blog Scheduler & Queue Processor
+        run: |
+          response=$(curl -sS -L --max-time 58 -w "\nHTTP_STATUS:%{http_code}" "https://www.reelscale.in/api/ai/schedule?action=evaluate-schedule")
+          echo "$response"
+          status=$(echo "$response" | tail -n1 | cut -d: -f2)
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "Scheduler endpoint returned HTTP $status"
+            exit 1
+          fi

@@ -1,8 +1,7 @@
 export async function register() {
-  // Only start in-memory persistent background worker in dedicated Node.js environments (not ephemeral Vercel Serverless)
+  // Start in-memory persistent background worker in Node.js dev & self-hosted server (not ephemeral Vercel Serverless)
   if (
     process.env.NEXT_RUNTIME === "nodejs" &&
-    process.env.NODE_ENV === "production" &&
     !process.env.VERCEL &&
     !process.env.NEXT_DEPLOYMENT_ID
   ) {
