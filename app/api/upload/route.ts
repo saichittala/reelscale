@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeClient } from "../../sanity/client";
 import { checkRole } from "../rbac";
 import { extractSanityAssetId } from "../../sanity/blog-sync";
+import { optimizeImageToWebp } from "../../lib/images/snapimg-client";
 
 export const dynamic = "force-dynamic";
 
@@ -37,11 +38,12 @@ export async function POST(request: NextRequest) {
       }
       const mime = res.headers.get("content-type") || "image/jpeg";
       const arrayBuffer = await res.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
+      const rawBuffer = Buffer.from(arrayBuffer);
+      const optimized = await optimizeImageToWebp(rawBuffer, filename, mime);
 
-      const asset = await writeClient.assets.upload("image", buffer, {
-        filename,
-        contentType: mime,
+      const asset = await writeClient.assets.upload("image", optimized.buffer, {
+        filename: optimized.filename,
+        contentType: optimized.contentType,
       });
 
       return NextResponse.json({
@@ -60,13 +62,14 @@ export async function POST(request: NextRequest) {
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const rawBuffer = Buffer.from(arrayBuffer);
     const filename = file.name || "upload.jpg";
     const contentType = file.type || "image/jpeg";
+    const optimized = await optimizeImageToWebp(rawBuffer, filename, contentType);
 
-    const asset = await writeClient.assets.upload("image", buffer, {
-      filename,
-      contentType,
+    const asset = await writeClient.assets.upload("image", optimized.buffer, {
+      filename: optimized.filename,
+      contentType: optimized.contentType,
     });
 
     return NextResponse.json({

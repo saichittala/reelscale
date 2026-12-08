@@ -8,12 +8,13 @@ export interface SanityEnvironmentVariables {
   groqApiKey?: string;
   geminiApiKey?: string;
   openrouterApiKey?: string;
-  // Image Search APIs
+  // Image Search & Optimization APIs
   unsplashAccessKey?: string;
   unsplashAppId?: string;
   unsplashSecretKey?: string;
   pexelsApiKey?: string;
   pixabayApiKey?: string;
+  snapimgApiKey?: string;
   // Database & Cloud
   databaseUrl?: string;
   databaseUrlUnpooled?: string;

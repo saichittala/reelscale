@@ -148,14 +148,17 @@ export async function uploadImageToSanity(
         }
         const mime = res.headers.get('content-type') || contentType;
         const arrayBuffer = await res.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
+        const rawBuffer = Buffer.from(arrayBuffer);
 
-        const uploadPromise = writeClient.assets.upload('image', buffer, {
-          filename,
-          contentType: mime,
+        const { optimizeImageToWebp } = await import('../lib/images/snapimg-client');
+        const optimized = await optimizeImageToWebp(rawBuffer, filename, mime);
+
+        const uploadPromise = writeClient.assets.upload('image', optimized.buffer, {
+          filename: optimized.filename,
+          contentType: optimized.contentType,
         });
         const uploadTimeout = new Promise<null>((_, reject) =>
-          setTimeout(() => reject(new Error('Sanity image asset upload timed out (4s)')), 4000)
+          setTimeout(() => reject(new Error('Sanity image asset upload timed out (8s)')), 8000)
         );
         const asset = (await Promise.race([uploadPromise, uploadTimeout])) as any;
         return { assetId: asset._id, url: asset.url };
@@ -165,9 +168,19 @@ export async function uploadImageToSanity(
         return null;
       }
     } else {
-      const asset = await writeClient.assets.upload('image', imageSource, {
-        filename,
-        contentType,
+      let uploadBuf = imageSource;
+      let uploadFilename = filename;
+      let uploadMime = contentType;
+      if (Buffer.isBuffer(imageSource)) {
+        const { optimizeImageToWebp } = await import('../lib/images/snapimg-client');
+        const optimized = await optimizeImageToWebp(imageSource, filename, contentType);
+        uploadBuf = optimized.buffer;
+        uploadFilename = optimized.filename;
+        uploadMime = optimized.contentType;
+      }
+      const asset = await writeClient.assets.upload('image', uploadBuf, {
+        filename: uploadFilename,
+        contentType: uploadMime,
       })
       return { assetId: asset._id, url: asset.url }
     }
