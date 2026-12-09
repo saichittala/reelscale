@@ -1,8 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRole } from "../../rbac";
 import { sourceFeaturedImage } from "../../../lib/images/image-service";
+import { uploadImageToSanity } from "../../../sanity/blog-sync";
+import { slugify } from "../../../lib/blog-utils";
 
 export const dynamic = "force-dynamic";
+
+async function sourceAndOptimizeWebp(keywords: string[], label: string) {
+  const image = await sourceFeaturedImage(keywords);
+  let optimizedWebp = false;
+  try {
+    const baseName = slugify(label || "featured-image") || "featured-image";
+    const uploaded = await uploadImageToSanity(image.imageUrl, `${baseName}.jpg`);
+    if (uploaded?.url) {
+      image.imageUrl = uploaded.url;
+      image.thumbnailUrl = uploaded.url;
+      optimizedWebp = uploaded.url.endsWith(".webp");
+    }
+  } catch (err: any) {
+    console.warn("[AI Image Search] WebP upload fallback:", err?.message || err);
+  }
+  return { image, optimizedWebp };
+}
 
 export async function POST(request: NextRequest) {
   const rbac = await checkRole(request, ["admin", "blogger", "sales"]);
@@ -26,12 +45,15 @@ export async function POST(request: NextRequest) {
     if (keyword && keyword !== title) keywords.push(keyword.trim());
     if (category) keywords.push(`${category.trim()} video shoot`);
 
-    const image = await sourceFeaturedImage(keywords);
+    const { image, optimizedWebp } = await sourceAndOptimizeWebp(keywords, title || keyword || "featured-image");
 
     return NextResponse.json({
       success: true,
       image,
-      message: `Found random image from ${image.provider}`,
+      optimizedWebp,
+      message: optimizedWebp
+        ? `Found image from ${image.provider} & converted to WebP`
+        : `Found random image from ${image.provider}`,
     });
   } catch (error: any) {
     console.error("AI image search error:", error);
@@ -56,11 +78,12 @@ export async function GET(request: NextRequest) {
     const keywords = [query.trim()];
     if (category) keywords.push(`${category.trim()} video shoot`);
 
-    const image = await sourceFeaturedImage(keywords);
+    const { image, optimizedWebp } = await sourceAndOptimizeWebp(keywords, query);
 
     return NextResponse.json({
       success: true,
       image,
+      optimizedWebp,
     });
   } catch (error: any) {
     return NextResponse.json(

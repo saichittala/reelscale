@@ -1,6 +1,7 @@
 import { getPromptTemplateById, renderPrompt } from "./prompt-service";
 import { callGroqWithRetry } from "./groq-client";
 import { sourceFeaturedImage, SourcedImage } from "../images/image-service";
+import { uploadImageToSanity } from "../../sanity/blog-sync";
 import { generateInternalLinks } from "../seo/internal-linker";
 import { validateArticleContent, EditorialValidationReport } from "../editorial/validation-pipeline";
 import { slugify, stripDuplicateTitleHeading } from "../blog-utils";
@@ -211,11 +212,24 @@ Respond ONLY in valid JSON format.`,
   articleMarkdown = internalLinkResult.linkedMarkdown;
   stagesCompleted.push("stage_6_internal_linking");
 
-  // ─── STAGE 7: Strict Stock Image Sourcing (Pexels / Unsplash) ───
-  onProgress?.("stage_7", "Stage 7/8: Sourcing high-resolution landscape photo from Pexels/Unsplash...");
+  // ─── STAGE 7: Strict Stock Image Sourcing (Pexels / Unsplash / Pixabay) + SnapIMG WebP Compression ───
+  onProgress?.("stage_7", "Stage 7/8: Sourcing landscape photo & compressing to WebP via SnapIMG...");
   // Image sourcing was triggered in parallel in Stage 1 — await the pre-fetched result
   const sourcedImage: SourcedImage =
     (await imageSourcingPromise) || (await sourceFeaturedImage(imageSearchTerms));
+
+  try {
+    const uploaded = await uploadImageToSanity(
+      sourcedImage.imageUrl,
+      `${slugify(rawTitle) || "featured-image"}.jpg`
+    );
+    if (uploaded?.url) {
+      sourcedImage.imageUrl = uploaded.url;
+      sourcedImage.thumbnailUrl = uploaded.url;
+    }
+  } catch (imgErr: any) {
+    console.warn("Stage 7 WebP compression/upload notice:", imgErr?.message || imgErr);
+  }
 
   // Append image attribution to the end of the article markdown if not already present
   if (!articleMarkdown.includes(sourcedImage.sourcePageUrl)) {

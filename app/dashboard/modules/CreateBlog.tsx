@@ -125,7 +125,7 @@ export function CreateBlog({
     }
 
     setIsAiSearchingImage(true);
-    showToast("Searching random high-resolution image from Unsplash...", "success");
+    showToast("Sourcing matching photo & converting to WebP via SnapIMG...", "success");
 
     try {
       const res = await customFetch(API_ROUTES.AI_IMAGES, {
@@ -143,8 +143,13 @@ export function CreateBlog({
         setAltText(data.image.altText || `${title.trim()} - ReelScale`);
         const providerName = data.image.provider
           ? data.image.provider.charAt(0).toUpperCase() + data.image.provider.slice(1)
-          : "Unsplash";
-        showToast(`Matched photo from ${providerName} (${data.image.photographerName})!`, "success");
+          : "Pexels";
+        showToast(
+          data.optimizedWebp
+            ? `Matched & converted to WebP from ${providerName} (${data.image.photographerName})!`
+            : `Matched photo from ${providerName} (${data.image.photographerName})!`,
+          "success"
+        );
       } else {
         showToast(data.message || "Failed to find matching image", "error");
       }

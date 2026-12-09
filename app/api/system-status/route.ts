@@ -459,6 +459,8 @@ export async function GET(request: Request) {
       openrouter: openrouterResult,
       pexels: imageResult.pexels,
       unsplash: imageResult.unsplash,
+      pixabay: imageResult.pixabay,
+      snapimg: imageResult.snapimg,
       gsc: gscResult,
       localDb: localDbHealth,
       scheduler: {

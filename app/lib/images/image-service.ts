@@ -139,8 +139,11 @@ export async function checkImageProvidersHealth(): Promise<{
   pexels: { status: "connected" | "not_configured" | "error"; message?: string };
   unsplash: { status: "connected" | "not_configured" | "error"; message?: string };
   pixabay: { status: "connected" | "not_configured" | "error"; message?: string };
+  snapimg: { status: "connected" | "not_configured" | "error"; message?: string };
 }> {
   const { pexelsKey, unsplashKey, pixabayKey } = await getImageApiKeys();
+  const { getEffectiveSnapImgApiKey } = await import("./snapimg-client");
+  const snapimgKey = await getEffectiveSnapImgApiKey().catch(() => "");
 
   const unsplashHealth: { status: "connected" | "not_configured" | "error"; message?: string } = unsplashKey
     ? { status: "connected", message: "Unsplash API Access Key configured and active" }
@@ -154,10 +157,15 @@ export async function checkImageProvidersHealth(): Promise<{
     ? { status: "connected", message: "Pixabay API Key configured and active" }
     : { status: "not_configured", message: "Pixabay API key not set (using fallback)" };
 
+  const snapimgHealth: { status: "connected" | "not_configured" | "error"; message?: string } = snapimgKey
+    ? { status: "connected", message: "SnapIMG WebP compression & conversion API active" }
+    : { status: "not_configured", message: "SnapIMG API key not set (using original format)" };
+
   return {
     unsplash: unsplashHealth,
     pexels: pexelsHealth,
     pixabay: pixabayHealth,
+    snapimg: snapimgHealth,
   };
 }
 

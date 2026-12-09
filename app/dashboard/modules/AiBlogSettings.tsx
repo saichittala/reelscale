@@ -1069,11 +1069,38 @@ export function AiBlogSettings({
                             {idx === 0 ? "PRIMARY" : idx === 1 ? "2ND" : "3RD"}
                           </span>
                         </div>
-                        {idx < imagePriority.length - 1 && (
-                          <span style={{ color: "var(--muted)", fontSize: "12px" }}>&rarr;</span>
-                        )}
+                        <span style={{ color: "var(--muted)", fontSize: "12px" }}>&rarr;</span>
                       </React.Fragment>
                     ))}
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "4px 10px",
+                        borderRadius: "99px",
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        background: "rgba(16, 185, 129, 0.12)",
+                        border: "1px solid rgba(16, 185, 129, 0.35)",
+                        color: "#6ee7b7",
+                      }}
+                    >
+                      <span style={{ fontSize: "10px", color: "#10b981" }}>#4</span>
+                      <span style={{ color: "#ffffff" }}>SnapIMG</span>
+                      <span
+                        style={{
+                          fontSize: "9px",
+                          padding: "1px 5px",
+                          borderRadius: "99px",
+                          background: "rgba(16, 185, 129, 0.25)",
+                          color: "#6ee7b7",
+                          fontWeight: 600,
+                        }}
+                      >
+                        WEBP
+                      </span>
+                    </div>
                   </div>
 
                   {/* Preset Quick Swaps */}
