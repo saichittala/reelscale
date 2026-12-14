@@ -253,14 +253,14 @@ export function GenerateAiBlogModal({
         {
           provider: "groq",
           model: "openai/gpt-oss-120b",
-          displayName: "Groq LPU Engine",
+          displayName: "Groq",
           status: "connected",
           speed: "Ultra-Fast (LPU)",
         },
         {
           provider: "openrouter",
           model: "meta-llama/llama-3.3-70b-instruct",
-          displayName: "OpenRouter Multi-Provider",
+          displayName: "OpenRouter",
           status: "connected",
           speed: "Standard",
         },

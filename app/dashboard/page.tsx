@@ -1463,7 +1463,7 @@ export default function DashboardMainPage() {
       {/* Desktop view (> 1180px): Both AI Generate and Create Blog visible */}
       <div className="header-actions-desktop df-g8 al-c">
         <div
-          style={{ position: "relative", display: "inline-flex", alignItems: "center" }}
+          className="ai-generate-hover-wrap"
           onMouseEnter={() => {
             if (aiHoverTimeoutRef.current) clearTimeout(aiHoverTimeoutRef.current);
             setIsAiBtnHovered(true);
@@ -1492,32 +1492,12 @@ export default function DashboardMainPage() {
 
           {isAiBtnHovered && (
             <div
+              className="ai-generate-count-popover"
               onClick={(e) => e.stopPropagation()}
-              style={{
-                position: "absolute",
-                top: "calc(100% + 8px)",
-                right: 0,
-                zIndex: 80,
-                background: "rgba(15, 17, 23, 0.96)",
-                border: "1px solid rgba(255, 255, 255, 0.14)",
-                borderRadius: "12px",
-                padding: "10px 12px",
-                boxShadow: "0 12px 32px rgba(0, 0, 0, 0.65)",
-                backdropFilter: "blur(14px)",
-                display: "flex",
-                alignItems: "center",
-                gap: "10px",
-                minWidth: "210px",
-              }}
             >
               <label
                 htmlFor="ai-blog-count-hover-input"
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  color: "var(--muted)",
-                  whiteSpace: "nowrap",
-                }}
+                className="ai-generate-count-label"
               >
                 Blogs Count
               </label>
@@ -1545,7 +1525,7 @@ export default function DashboardMainPage() {
                     setShowAiGenerateModal(true);
                   }
                 }}
-                style={{ width: "74px", height: "32px", fontSize: "13px", textAlign: "center" }}
+                className="ai-generate-count-input"
               />
             </div>
           )}

@@ -8967,6 +8967,47 @@ button[class*="trigger"]:not([role="tab"]):not([class*="tabs_"]):not([class*="ta
     }
 }
 
+/* ─── GENERATE WITH AI HOVER COUNT POPOVER ─── */
+.ai-generate-hover-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.ai-generate-count-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 80;
+    background: var(--bg-elevated, rgba(16, 18, 24, 0.96));
+    border: 1px solid var(--border);
+    border-radius: var(--border-radius-2, 16px);
+    padding: 12px 14px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(16px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 210px;
+}
+
+.ai-generate-count-label {
+    font-size: var(--text-xs, 12px);
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+    margin: 0;
+}
+
+.ai-generate-count-input {
+    width: 72px !important;
+    height: 34px !important;
+    font-size: var(--text-sm, 13px) !important;
+    font-weight: 600;
+    text-align: center;
+}
+
 /* ==========================================================================
    RESPONSIVE HEADER ACTIONS & THREE-DOT DROPDOWN MENU
    ========================================================================== */
@@ -9406,4 +9447,45 @@ button[class*="trigger"]:not([role="tab"]):not([class*="tabs_"]):not([class*="ta
         flex-wrap: wrap !important;
         gap: 6px !important;
     }
+}
+
+/* ─── GENERATE WITH AI HOVER COUNT POPOVER ─── */
+.ai-generate-hover-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.ai-generate-count-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 80;
+    background: var(--bg-elevated, rgba(16, 18, 24, 0.96));
+    border: 1px solid var(--border);
+    border-radius: var(--border-radius-2, 16px);
+    padding: 12px 14px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(16px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 210px;
+}
+
+.ai-generate-count-label {
+    font-size: var(--text-xs, 12px);
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+    margin: 0;
+}
+
+.ai-generate-count-input {
+    width: 72px !important;
+    height: 34px !important;
+    font-size: var(--text-sm, 13px) !important;
+    font-weight: 600;
+    text-align: center;
 }
