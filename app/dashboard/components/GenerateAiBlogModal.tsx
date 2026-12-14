@@ -34,6 +34,7 @@ interface GenerateAiBlogModalProps {
   initialTitle?: string;
   initialCategory?: string;
   autoStart?: boolean;
+  initialCount?: number;
 }
 
 interface ConnectedAgentInfo {
@@ -74,6 +75,7 @@ export function GenerateAiBlogModal({
   initialTitle = "",
   initialCategory = "",
   autoStart = false,
+  initialCount = 1,
 }: GenerateAiBlogModalProps) {
   const [mode, setMode] = useState<"auto" | "custom">(initialTitle ? "custom" : "auto");
   const [topics, setTopics] = useState<any[]>([]);
@@ -84,7 +86,7 @@ export function GenerateAiBlogModal({
   const [agentInfo, setAgentInfo] = useState<ConnectedAgentInfo>({
     provider: "gemini",
     model: "gemini-3.5-flash-lite",
-    displayName: "Google Gemini Engine",
+    displayName: "Gemini",
     status: "connected",
     speed: "Ultra-Fast (Flash Lite • Generous Quota)",
   });
@@ -104,6 +106,11 @@ export function GenerateAiBlogModal({
   const [finalModelUsed, setFinalModelUsed] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [publishedBlog, setPublishedBlog] = useState<Blog | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    publishedTitles: string[];
+  } | null>(null);
   const [validationReport, setValidationReport] = useState<EditorialValidationReport | null>(null);
   const [showValidationDetails, setShowValidationDetails] = useState(false);
 
@@ -123,6 +130,7 @@ export function GenerateAiBlogModal({
       setEstimatedTokens(0);
       setFinalTokensUsed(null);
       setFinalModelUsed(null);
+      setBatchProgress(null);
       autoStartedRef.current = false;
 
       if (initialTitle) {
@@ -225,19 +233,13 @@ export function GenerateAiBlogModal({
   };
   const activeStage = getActiveStageIndex();
 
-  const executeGeneration = async (
+  const generateSingleArticleWithFailover = async (
     targetTitle?: string,
     targetCategory?: string,
     targetKeyword?: string,
-    targetTopicId?: number
+    targetTopicId?: number,
+    batchLabel?: string
   ) => {
-    setGenerationError(null);
-    setIsGenerating(true);
-    setElapsedSeconds(0);
-    setFinalTokensUsed(null);
-
-    abortControllerRef.current = new AbortController();
-
     const fallbackSequence: ConnectedAgentInfo[] = [
       agentInfo,
       ...[
@@ -267,74 +269,156 @@ export function GenerateAiBlogModal({
 
     let lastError: any = null;
 
-    try {
-      for (let attempt = 0; attempt < fallbackSequence.length; attempt++) {
-        const currentAgent = fallbackSequence[attempt];
-        if (attempt > 0) {
-          setAgentInfo(currentAgent);
-          setElapsedSeconds(0);
-          showToast?.(
-            `Primary AI failed. Retrying with ${currentAgent.displayName} (${formatModelName(currentAgent.model)})...`,
-            "loading"
-          );
+    for (let attempt = 0; attempt < fallbackSequence.length; attempt++) {
+      const currentAgent = fallbackSequence[attempt];
+      if (attempt > 0) {
+        setAgentInfo(currentAgent);
+        setElapsedSeconds(0);
+        showToast?.(
+          `${batchLabel ? `${batchLabel}: ` : ""}Primary AI failed. Retrying with ${currentAgent.displayName} (${formatModelName(currentAgent.model)})...`,
+          "loading"
+        );
+      } else {
+        showToast?.(
+          `${batchLabel ? `${batchLabel}: ` : ""}Connected to AI Engine. Generating blog & WebP photography...`,
+          "loading"
+        );
+      }
+
+      try {
+        const res = await customFetch(API_ROUTES.AI_GENERATE, {
+          method: "POST",
+          signal: abortControllerRef.current?.signal,
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            title: targetTitle || undefined,
+            category: targetCategory || customCategory || "Video Production",
+            primary_keyword: targetKeyword || undefined,
+            topic_id: targetTopicId,
+            model: attempt > 0 ? currentAgent.model : undefined,
+            publish_directly: true,
+          }),
+        });
+
+        const json = await safeJsonResponse(res, "Failed to generate blog");
+
+        if (json.success && json.blog) {
+          const resolvedProvider = json.providerUsed || currentAgent.provider;
+          const resolvedModel = json.modelUsed || currentAgent.model;
+          setAgentInfo((prev) => ({
+            ...prev,
+            provider: resolvedProvider,
+            model: resolvedModel,
+            displayName: formatAgentName("", resolvedProvider),
+          }));
+          return {
+            blog: json.blog as Blog,
+            validation: json.validation || null,
+            tokensUsed: json.tokensUsed || estimatedTokens || 3850,
+            modelUsed: resolvedModel,
+          };
         } else {
-          showToast?.("Connected to AI Engine. Generating blog & photography...", "loading");
+          throw new Error(json.message || "Failed to generate blog");
+        }
+      } catch (err: any) {
+        if (err.name === "AbortError" || err.message?.includes("aborted")) {
+          throw err;
+        }
+        lastError = err;
+        console.warn(
+          `[Modal AI Failover] Attempt ${attempt + 1}/${fallbackSequence.length} (${currentAgent.displayName}) failed:`,
+          err?.message
+        );
+      }
+    }
+
+    throw lastError || new Error("All AI engines failed during generation");
+  };
+
+  const executeGeneration = async (
+    targetTitle?: string,
+    targetCategory?: string,
+    targetKeyword?: string,
+    targetTopicId?: number,
+    batchTopics?: any[],
+    count = 1
+  ) => {
+    setGenerationError(null);
+    setIsGenerating(true);
+    setElapsedSeconds(0);
+    setFinalTokensUsed(null);
+
+    const totalCount = Math.max(1, count);
+    abortControllerRef.current = new AbortController();
+
+    const publishedTitles: string[] = [];
+    let totalTokensAccumulated = 0;
+    let lastCompleted: { blog: Blog; validation: any; modelUsed: string } | null = null;
+
+    try {
+      for (let idx = 0; idx < totalCount; idx++) {
+        if (abortControllerRef.current?.signal.aborted) break;
+
+        if (totalCount > 1) {
+          setBatchProgress({
+            current: idx + 1,
+            total: totalCount,
+            publishedTitles: [...publishedTitles],
+          });
+          setElapsedSeconds(0);
         }
 
-        try {
-          const res = await customFetch(API_ROUTES.AI_GENERATE, {
-            method: "POST",
-            signal: abortControllerRef.current?.signal,
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              title: targetTitle || undefined,
-              category: targetCategory || customCategory || "Video Production",
-              primary_keyword: targetKeyword || undefined,
-              topic_id: targetTopicId,
-              model: attempt > 0 ? currentAgent.model : undefined,
-              publish_directly: true,
-            }),
+        const itemTopic = totalCount > 1 && batchTopics && batchTopics[idx] ? batchTopics[idx] : null;
+        const stepTitle = itemTopic ? itemTopic.title : idx === 0 ? targetTitle : undefined;
+        const stepCategory = itemTopic ? itemTopic.category : targetCategory;
+        const stepKeyword = itemTopic ? itemTopic.primary_keyword : idx === 0 ? targetKeyword : undefined;
+        const stepTopicId = itemTopic ? itemTopic.id : idx === 0 ? targetTopicId : undefined;
+        const batchLabel = totalCount > 1 ? `Blog ${idx + 1}/${totalCount}` : undefined;
+
+        const completed = await generateSingleArticleWithFailover(
+          stepTitle,
+          stepCategory,
+          stepKeyword,
+          stepTopicId,
+          batchLabel
+        );
+
+        publishedTitles.push(completed.blog.title);
+        totalTokensAccumulated += completed.tokensUsed;
+        lastCompleted = completed;
+
+        onBlogPublished?.(completed.blog, completed.validation);
+
+        if (totalCount > 1) {
+          setBatchProgress({
+            current: idx + 1,
+            total: totalCount,
+            publishedTitles: [...publishedTitles],
           });
-
-          const json = await safeJsonResponse(res, "Failed to generate blog");
-
-          if (json.success && json.blog) {
-            const resolvedProvider = json.providerUsed || currentAgent.provider;
-            const resolvedModel = json.modelUsed || currentAgent.model;
-            setAgentInfo((prev) => ({
-              ...prev,
-              provider: resolvedProvider,
-              model: resolvedModel,
-              displayName: formatAgentName("", resolvedProvider),
-            }));
-            setPublishedBlog(json.blog);
-            setValidationReport(json.validation || null);
-            const tokens = json.tokensUsed || estimatedTokens || 3850;
-            setFinalTokensUsed(tokens);
-            setFinalModelUsed(resolvedModel);
-            onBlogPublished?.(json.blog, json.validation);
-            showToast?.(`Published directly to production: "${json.blog.title}"!`, "success");
-            return;
-          } else {
-            throw new Error(json.message || "Failed to generate blog");
-          }
-        } catch (err: any) {
-          if (err.name === "AbortError" || err.message?.includes("aborted")) {
-            console.log("Blog generation cancelled by user");
-            showToast?.("Generation cancelled");
-            return;
-          }
-          lastError = err;
-          console.warn(
-            `[Modal AI Failover] Attempt ${attempt + 1}/${fallbackSequence.length} (${currentAgent.displayName}) failed:`,
-            err?.message
-          );
+          showToast?.(`Published (${idx + 1}/${totalCount}): "${completed.blog.title}"!`, "success");
         }
       }
 
-      const msg = lastError?.message || "All AI engines failed during generation";
+      if (lastCompleted) {
+        setPublishedBlog(lastCompleted.blog);
+        setValidationReport(lastCompleted.validation);
+        setFinalTokensUsed(totalTokensAccumulated);
+        setFinalModelUsed(lastCompleted.modelUsed);
+        if (totalCount === 1) {
+          showToast?.(`Published directly to production: "${lastCompleted.blog.title}"!`, "success");
+        } else {
+          showToast?.(`Successfully generated & published ${publishedTitles.length} blogs!`, "success");
+        }
+      }
+    } catch (err: any) {
+      if (err.name === "AbortError" || err.message?.includes("aborted")) {
+        console.log("Blog generation cancelled by user");
+        showToast?.("Generation cancelled");
+        return;
+      }
+      const msg = err.message || "All AI engines failed during generation";
       setGenerationError(msg);
       showToast?.(msg, "error");
     } finally {
@@ -349,7 +433,9 @@ export function GenerateAiBlogModal({
       top?.title || undefined,
       top?.category || customCategory || "Video Production",
       top?.primary_keyword || undefined,
-      top?.id
+      top?.id,
+      list,
+      initialCount
     );
   };
 
@@ -467,7 +553,11 @@ export function GenerateAiBlogModal({
               <div className={styles.successIconBadge}>
                 <CheckCircle2 size={26} />
               </div>
-              <h3 className={styles.successTitle}>Blog Published Directly to Production</h3>
+              <h3 className={styles.successTitle}>
+                {batchProgress && batchProgress.total > 1
+                  ? `Published ${batchProgress.publishedTitles.length} Blogs Directly to Production`
+                  : "Blog Published Directly to Production"}
+              </h3>
               <p className={styles.successSubtitle}>
                 Successfully synced to Sanity CMS and live on website.
               </p>
@@ -604,7 +694,9 @@ export function GenerateAiBlogModal({
             </div>
 
             <h3 className={styles.generatingHeadline}>
-              Generating Full Article & Publishing Live...
+              {batchProgress && batchProgress.total > 1
+                ? `Generating & Publishing Blog ${batchProgress.current} of ${batchProgress.total}...`
+                : "Generating Full Article & Publishing Live..."}
             </h3>
 
             {/* Center Status Capsule: Agent + In-Flight Tokens + Live Timer */}
